@@ -2,7 +2,7 @@
     .name = .glfw_c,
     .version = "3.4.0",
     .fingerprint = 0x5e9aa37e18d8d2ff,
-    .minimum_zig_version = "0.15.0-dev.1393+493265486",
+    .minimum_zig_version = "0.15.0-dev.1425+7ee6dab39",
 
     .dependencies = .{
         .xcode_frameworks = .{
@@ -11,18 +11,18 @@
             .lazy = true,
         },
         .vulkan_headers = .{
-            .url = "git+https://github.com/falsepattern/vulkan-headers#549948d85c455fc560455b0669f3c22522ec2db8",
-            .hash = "vulkan_headers-1.4.324-serkOHGxHgH2Ua8kurSif9sgsMREWc5brdKymK3JY4t4",
+            .url = "git+https://github.com/falsepattern/vulkan-headers#605830f7f241b5c9cc012da6f786dfa3912a604f",
+            .hash = "vulkan_headers-1.4.324-serkOHGxHgGpXj8hfV1M2h-k0J61-5_NVbFY-2Xck9Co",
             .lazy = true,
         },
         .wayland_headers = .{
-            .url = "git+https://github.com/falsepattern/wayland-headers#32c67e1f73d8c76fbe8304dd1ff39c26685e797b",
-            .hash = "wayland_headers-1.23.90-zEDAaTzXCQCwjoUA8LI3O2yTtxTQQtdkxD884w5hFfCy",
+            .url = "git+https://github.com/falsepattern/wayland-headers#aeb3f7a96f0d21549461ccbbd97dff104ec9dcbc",
+            .hash = "wayland_headers-1.23.90-zEDAaeLZCQDghVmLG1wYdBpr2UU7yOkLgE4CZEuE66lE",
             .lazy = true,
         },
         .x11_headers = .{
-            .url = "git+https://github.com/falsepattern/x11-headers#bf385c2521fd8d00b89f0f298cd4bdb23fc391af",
-            .hash = "x11_headers-1.8.12-evSsQRXiQQCYRpVRkSP7nN0TpScYH6nYMQlyiWvxEZtq",
+            .url = "git+https://github.com/falsepattern/x11-headers#2598c0b80ad65da78b75a0199a1f527864a80638",
+            .hash = "x11_headers-1.8.12-evSsQRXiQQBNIvRG3L-DU4RScjNYUuaQ6ppS-4vfJIYL",
             .lazy = true,
         },
     },
