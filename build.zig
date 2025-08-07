@@ -38,12 +38,15 @@ pub fn build(b: *std.Build) void {
     if (target.result.os.tag == .linux) {
         if (b.lazyDependency("x11_headers", .{
             .target = target,
-            .optimize = optimize,
+            .optimize = .Debug,
         })) |dep| {
             module.linkLibrary(dep.artifact("x11-headers"));
             lib.installLibraryHeaders(dep.artifact("x11-headers"));
         }
-        if (b.lazyDependency("wayland_headers", .{})) |dep| {
+        if (b.lazyDependency("wayland_headers", .{
+            .target = target,
+            .optimize = .Debug,
+        })) |dep| {
             module.linkLibrary(dep.artifact("wayland-headers"));
             lib.installLibraryHeaders(dep.artifact("wayland-headers"));
         }
