@@ -13,20 +13,19 @@ pub fn build(b: *std.Build) void {
     const use_gles = b.option(bool, "gles", "Build with GLES; not supported on MacOS") orelse false;
     const use_metal = b.option(bool, "metal", "Build with Metal; only supported on MacOS") orelse true;
 
-    const lib: *std.Build.Step.Compile = switch (shared) {
-        inline else => |x| switch (x) {
-            false => std.Build.addStaticLibrary,
-            true => std.Build.addSharedLibrary,
-        }(b, .{
-            .name = "glfw",
-            .target = target,
-            .optimize = optimize,
-        }),
-    };
-    lib.addIncludePath(b.path("include"));
-    lib.linkLibC();
+    const module = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    module.addIncludePath(b.path("include"));
+    const lib = b.addLibrary(.{
+        .name = "glfw",
+        .root_module = module,
+        .linkage = if (shared) .dynamic else .static,
+    });
 
-    if (shared) lib.root_module.addCMacro("_GLFW_BUILD_DLL", "1");
+    if (shared) module.addCMacro("_GLFW_BUILD_DLL", "1");
 
     lib.installHeadersDirectory(b.path("include/GLFW"), "GLFW", .{});
     // GLFW headers depend on these headers, so they must be distributed too.
@@ -39,30 +38,31 @@ pub fn build(b: *std.Build) void {
     if (target.result.os.tag == .linux) {
         if (b.lazyDependency("x11_headers", .{
             .target = target,
-            .optimize = optimize,
+            .optimize = .Debug,
         })) |dep| {
-            lib.linkLibrary(dep.artifact("x11-headers"));
+            module.linkLibrary(dep.artifact("x11-headers"));
             lib.installLibraryHeaders(dep.artifact("x11-headers"));
         }
-        if (b.lazyDependency("wayland_headers", .{})) |dep| {
-            lib.addIncludePath(dep.path("wayland"));
-            lib.addIncludePath(dep.path("wayland-protocols"));
-            lib.installHeadersDirectory(dep.path("wayland"), ".", .{});
-            lib.installHeadersDirectory(dep.path("wayland-protocols"), ".", .{});
+        if (b.lazyDependency("wayland_headers", .{
+            .target = target,
+            .optimize = .Debug,
+        })) |dep| {
+            module.linkLibrary(dep.artifact("wayland-headers"));
+            lib.installLibraryHeaders(dep.artifact("wayland-headers"));
         }
     }
 
     if (target.result.os.tag.isDarwin()) {
         // MacOS: this must be defined for macOS 13.3 and older.
-        lib.root_module.addCMacro("__kernel_ptr_semantics", "");
+        module.addCMacro("__kernel_ptr_semantics", "");
 
         if (b.lazyDependency("xcode_frameworks", .{
             .target = target,
             .optimize = optimize,
         })) |dep| {
-            lib.root_module.addSystemFrameworkPath(dep.path("Frameworks"));
-            lib.root_module.addSystemIncludePath(dep.path("include"));
-            lib.root_module.addLibraryPath(dep.path("lib"));
+            module.addSystemFrameworkPath(dep.path("Frameworks"));
+            module.addSystemIncludePath(dep.path("include"));
+            module.addLibraryPath(dep.path("lib"));
         }
     }
 
@@ -70,24 +70,24 @@ pub fn build(b: *std.Build) void {
 
     switch (target.result.os.tag) {
         .windows => {
-            lib.linkSystemLibrary("gdi32");
-            lib.linkSystemLibrary("user32");
-            lib.linkSystemLibrary("shell32");
+            module.linkSystemLibrary("gdi32", .{});
+            module.linkSystemLibrary("user32", .{});
+            module.linkSystemLibrary("shell32", .{});
 
             if (use_opengl) {
-                lib.linkSystemLibrary("opengl32");
+                module.linkSystemLibrary("opengl32", .{});
             }
 
             if (use_gles) {
-                lib.linkSystemLibrary("GLESv3");
+                module.linkSystemLibrary("GLESv3", .{});
             }
 
             const flags = [_][]const u8{ "-D_GLFW_WIN32", include_src_flag };
-            lib.addCSourceFiles(.{
+            module.addCSourceFiles(.{
                 .files = &base_sources,
                 .flags = &flags,
             });
-            lib.addCSourceFiles(.{
+            module.addCSourceFiles(.{
                 .files = &windows_sources,
                 .flags = &flags,
             });
@@ -95,35 +95,35 @@ pub fn build(b: *std.Build) void {
         .macos => {
             // Transitive dependencies, explicit linkage of these works around
             // ziglang/zig#17130
-            lib.linkFramework("CFNetwork");
-            lib.linkFramework("ApplicationServices");
-            lib.linkFramework("ColorSync");
-            lib.linkFramework("CoreText");
-            lib.linkFramework("ImageIO");
+            module.linkFramework("CFNetwork", .{});
+            module.linkFramework("ApplicationServices", .{});
+            module.linkFramework("ColorSync", .{});
+            module.linkFramework("CoreText", .{});
+            module.linkFramework("ImageIO", .{});
 
             // Direct dependencies
-            lib.linkSystemLibrary("objc");
-            lib.linkFramework("IOKit");
-            lib.linkFramework("CoreFoundation");
-            lib.linkFramework("AppKit");
-            lib.linkFramework("CoreServices");
-            lib.linkFramework("CoreGraphics");
-            lib.linkFramework("Foundation");
+            module.linkSystemLibrary("objc", .{});
+            module.linkFramework("IOKit", .{});
+            module.linkFramework("CoreFoundation", .{});
+            module.linkFramework("AppKit", .{});
+            module.linkFramework("CoreServices", .{});
+            module.linkFramework("CoreGraphics", .{});
+            module.linkFramework("Foundation", .{});
 
             if (use_metal) {
-                lib.linkFramework("Metal");
+                module.linkFramework("Metal", .{});
             }
 
             if (use_opengl) {
-                lib.linkFramework("OpenGL");
+                module.linkFramework("OpenGL", .{});
             }
 
             const flags = [_][]const u8{ "-D_GLFW_COCOA", include_src_flag };
-            lib.addCSourceFiles(.{
+            module.addCSourceFiles(.{
                 .files = &base_sources,
                 .flags = &flags,
             });
-            lib.addCSourceFiles(.{
+            module.addCSourceFiles(.{
                 .files = &macos_sources,
                 .flags = &flags,
             });
@@ -131,30 +131,32 @@ pub fn build(b: *std.Build) void {
 
         // everything that isn't windows or mac is linux :P
         else => {
-            var sources = std.BoundedArray([]const u8, 64).init(0) catch unreachable;
-            var flags = std.BoundedArray([]const u8, 16).init(0) catch unreachable;
+            var sources_buf: [64][]const u8 = undefined;
+            var sources = std.ArrayListUnmanaged([]const u8).initBuffer(&sources_buf);
+            var flags_buf: [16][]const u8 = undefined;
+            var flags = std.ArrayListUnmanaged([]const u8).initBuffer(&flags_buf);
 
-            sources.appendSlice(&base_sources) catch unreachable;
-            sources.appendSlice(&linux_sources) catch unreachable;
+            sources.appendSliceBounded(&base_sources) catch unreachable;
+            sources.appendSliceBounded(&linux_sources) catch unreachable;
 
             if (use_x11) {
-                sources.appendSlice(&linux_x11_sources) catch unreachable;
-                flags.append("-D_GLFW_X11") catch unreachable;
+                sources.appendSliceBounded(&linux_x11_sources) catch unreachable;
+                flags.appendBounded("-D_GLFW_X11") catch unreachable;
             }
 
             if (use_wl) {
-                lib.root_module.addCMacro("WL_MARSHAL_FLAG_DESTROY", "1");
+                module.addCMacro("WL_MARSHAL_FLAG_DESTROY", "1");
 
-                sources.appendSlice(&linux_wl_sources) catch unreachable;
-                flags.append("-D_GLFW_WAYLAND") catch unreachable;
-                flags.append("-Wno-implicit-function-declaration") catch unreachable;
+                sources.appendSliceBounded(&linux_wl_sources) catch unreachable;
+                flags.appendBounded("-D_GLFW_WAYLAND") catch unreachable;
+                flags.appendBounded("-Wno-implicit-function-declaration") catch unreachable;
             }
 
-            flags.append(include_src_flag) catch unreachable;
+            flags.appendBounded(include_src_flag) catch unreachable;
 
-            lib.addCSourceFiles(.{
-                .files = sources.slice(),
-                .flags = flags.slice(),
+            module.addCSourceFiles(.{
+                .files = sources.items,
+                .flags = flags.items,
             });
         },
     }
